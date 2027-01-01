@@ -1,0 +1,37 @@
+name: build-hos22
+
+on:
+  push:
+    branches: [ hos-22-fix ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build
+        run: make -j$(nproc)
+
+      - name: Package
+        run: |
+          set -e
+          ls -la sys-botbase/sys-botbase.nsp
+          OUT=out/atmosphere/contents/430000000000000B
+          mkdir -p "$OUT/flags"
+          cp sys-botbase/sys-botbase.nsp "$OUT/exefs.nsp"
+          cp toolbox.json "$OUT/toolbox.json"
+          printf 'usb' > "$OUT/config.cfg"
+          touch "$OUT/flags/boot2.flag"
+          sha256sum "$OUT/exefs.nsp"
+          find out -type f -exec ls -l {} +
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: usb-botbase-hos22
+          path: out

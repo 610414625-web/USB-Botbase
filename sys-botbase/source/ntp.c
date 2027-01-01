@@ -32,8 +32,10 @@ information. */
 #include <sys/socket.h>
 #include <stdio.h>
 
+extern const SocketInitConfig botbaseSocketConfig;
+
 time_t ntpGetTime() {
-    Result si = socketInitializeDefault();
+    Result si = socketInitialize(&botbaseSocketConfig);
     if (R_FAILED(si))
         return 0;
 
