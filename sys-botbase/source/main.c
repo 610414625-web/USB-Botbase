@@ -12,6 +12,7 @@
 #include "args.h"
 #include "util.h"
 #include "freeze.h"
+#include "files.h"
 #include <poll.h>
 #include <time.h>
 #include "ntp.h"
@@ -19,7 +20,7 @@
 #define TITLE_ID 0x430000000000000B
 #define HEAP_SIZE 0x00200000 // HOS 22.x fix (upstream PR #111): a large inner heap starves system Pool 2 at boot (hid/am 0x10801 panics)
 #define THREAD_SIZE 0x1A000
-#define VERSION_S "2.6-usb"
+#define VERSION_S "2.6-usb-files"
 
 typedef enum {
     Active = 0,
@@ -206,6 +207,9 @@ void makeClickSeq(char* seq)
 int argmain(int argc, char** argv)
 {
     if (argc == 0)
+        return 0;
+
+    if (fileCommand(argc, argv))
         return 0;
 
     USBResponse response;
@@ -448,6 +452,40 @@ int argmain(int argc, char** argv)
     if (!strcmp(argv[0], "detachController"))
     {
         detachController();
+    }
+    //attachController: attach the virtual controller again (initController only; no-op when already attached)
+    if (!strcmp(argv[0], "attachController"))
+    {
+        initController();
+    }
+    // killGame: terminates the running application (the system then returns to the HOME menu; relaunch with click A there).
+    if (!strcmp(argv[0], "killGame"))
+    {
+        u64 pid = 0;
+        Result rc = pmdmntGetApplicationProcessId(&pid);
+        if (R_FAILED(rc) || pid == 0)
+        {
+            botReply("err none\n");
+        }
+        else
+        {
+            rc = pmshellInitialize();
+            if (R_SUCCEEDED(rc))
+            {
+                rc = pmshellTerminateProcess(pid);
+                pmshellExit();
+            }
+            if (R_SUCCEEDED(rc))
+            {
+                botReply("ok\n");
+            }
+            else
+            {
+                char msg[32];
+                snprintf(msg, sizeof msg, "err %x\n", rc);
+                botReply(msg);
+            }
+        }
     }
     if (!strcmp(argv[0], "game"))
     {

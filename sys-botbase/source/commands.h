@@ -50,6 +50,7 @@ typedef struct
 
 void attach();
 void detach();
+void initController();
 void detachController();
 u64 getMainNsoBase(u64 pid);
 u64 getHeapBase(Handle handle);
