@@ -23,7 +23,11 @@
 
 extern bool usb;   // main.c
 
-#define CHUNK 0x8000
+// Upload chunk size: MUST be 0x1000-aligned (libnx usbCommsRead() posts 0x1000-byte transfers from
+// its internal buffer when the destination pointer is not page-aligned, so a bigger host write gets
+// dropped and the module hangs waiting for the rest). Host and device use the same deterministic
+// chunking: first chunk = min(remaining, CHUNK), next = min(remaining, CHUNK), ...
+#define CHUNK 0x4000
 
 static bool sdReady = false;
 
@@ -91,23 +95,18 @@ static void replyRaw(const u8* data, size_t n)
 
 static size_t recvAll(u8* buf, size_t want)
 {
+    if (usb)
+    {
+        // buf is page-aligned and want equals the chunk the host writes: one transfer, one call.
+        return usbCommsRead(buf, want);
+    }
     size_t total = 0;
     while (total < want)
     {
-        if (usb)
-        {
-            size_t r = usbCommsRead(buf + total, want - total);
-            if (r == 0)
-                break;
-            total += r;
-        }
-        else
-        {
-            ssize_t r = recv(STDOUT_FILENO, (char*)buf + total, want - total, 0);
-            if (r <= 0)
-                break;
-            total += r;
-        }
+        ssize_t r = recv(STDOUT_FILENO, (char*)buf + total, want - total, 0);
+        if (r <= 0)
+            break;
+        total += (size_t)r;
     }
     return total;
 }
@@ -195,7 +194,7 @@ static void cmdWrite(const char* path, u64 size, bool append)
 {
     char line[48];
     FILE* f = fopen(path, append ? "ab" : "wb");
-    u8* buf = malloc(CHUNK);
+    u8* buf = aligned_alloc(0x1000, CHUNK);   // page-aligned: see CHUNK comment
     u64 left = size, written = 0;
     while (left && buf)
     {
